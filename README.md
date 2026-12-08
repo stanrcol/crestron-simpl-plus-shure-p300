@@ -26,6 +26,8 @@ The module exposes gain and mute controls with feedback, ten preset recalls, dev
 
 ## Beta feedback
 
-When reporting an issue, include your Crestron processor model, firmware, P300 firmware, and the steps to reproduce it. Startup, reconnect, and rapid mute operations are useful checks. Remove site details from any logs you share.
+Beta checks: Verify gain and mute feedback after startup, reconnect, full sync, and preset recall. Try two quick mute toggles and confirm the panel matches the P300. Change a setting in Shure Designer and check that the panel updates. If feedback is wrong or missing, report the Crestron processor, P300 firmware, and steps to reproduce.
+
+Include the Crestron processor firmware if available. Remove site details from any logs you share.
 
 [Shure P300 command reference](https://www.shure.com/en-US/docs/commandstrings/P300)
