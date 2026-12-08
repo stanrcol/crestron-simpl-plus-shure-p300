@@ -4,7 +4,7 @@
 
 This version of the module ran for several months in one production room with no reported issues. Additional Crestron processors, P300 firmware versions, and room configurations have yet to be validated.
 
-The module exposes gain and mute controls with feedback, ten preset recalls, device mute, call hook state, and group resets. The package includes the SIMPL+ source (`.usp`), its symbol header (`.ush`), and the original help PDF.
+The module exposes gain and mute controls with feedback, ten preset recalls, device mute, call hook state, and group resets. The package includes the SIMPL+ source (`.usp`), its symbol header (`.ush`), and the SIMPL+ help PDF.
 
 ## Setup
 
@@ -13,7 +13,7 @@ The module exposes gain and mute controls with feedback, ten preset recalls, dev
 3. Pulse `do_sync` once the TCP session is established. Verify feedback on reconnect and after recalling a preset.
 4. Test gain, mute, and reset at a controlled listening level before using the module in an occupied room. The group resets set the configured gain and unmute their channels. The full reset also clears device mute.
 
-## Corrections to the help PDF
+## Channel map and gain settings
 
 | Channel | P300 channel number |
 | --- | --- |
