@@ -1,0 +1,1189 @@
+/* ============================================================================
+   SHURE P300 CONTROL MODULE — BLOCK 1 (DEFINITIONS + I/O)
+   ============================================================================ */
+
+#SYMBOL_NAME "Shure P300 Control"
+#CATEGORY "3"
+#HELP_PDF_FILE "Shure P300 Help.pdf"
+
+/* ============================================================================
+   PARAMETERS
+   ============================================================================ */
+INTEGER_PARAMETER
+    STEP_DB,            // One step size used for ALL gain up/down
+    DEFAULT_GAIN_NORM;  // Default gain used when resetting channels
+
+/* ============================================================================
+   GLOBAL VARIABLES
+   ============================================================================ */
+	
+	STRING txQueue[100][128];
+	INTEGER txHead,txTail,txBusy;
+	INTEGER MIN_CH, MAX_CH;	// P300 Min-Max Range for this program. See MAIN.
+
+	// NOTE:
+	// UserGainUp / UserGainDwn / UserGainSet may request unmute,
+	// but muted[ch] is authoritative and updated by RX feedback only.
+	// Do NOT optimistically set muted[] here.
+	INTEGER muted[19];  				// index = channel number (1–18)
+
+/* ============================================================================
+   DIGITAL INPUTS — CRESTRON PUSH CONTROL
+   ============================================================================ 
+   ORDER:
+     gain_up
+     gain_dwn
+     mute_on
+     mute_off
+     mute_tgl
+     _skip_
+   --------------------------------------------------------------------------- */
+
+DIGITAL_INPUT
+    /* Dante Inputs 01–10 */
+	_skip_,_skip_,_skip_,
+    din01_gain_up, din01_gain_dwn, din01_mute_on, din01_mute_off, din01_mute_tgl, _skip_,
+    din02_gain_up, din02_gain_dwn, din02_mute_on, din02_mute_off, din02_mute_tgl, _skip_,
+    din03_gain_up, din03_gain_dwn, din03_mute_on, din03_mute_off, din03_mute_tgl, _skip_,
+    din04_gain_up, din04_gain_dwn, din04_mute_on, din04_mute_off, din04_mute_tgl, _skip_,
+    din05_gain_up, din05_gain_dwn, din05_mute_on, din05_mute_off, din05_mute_tgl, _skip_,
+    din06_gain_up, din06_gain_dwn, din06_mute_on, din06_mute_off, din06_mute_tgl, _skip_,
+    din07_gain_up, din07_gain_dwn, din07_mute_on, din07_mute_off, din07_mute_tgl, _skip_,
+    din08_gain_up, din08_gain_dwn, din08_mute_on, din08_mute_off, din08_mute_tgl, _skip_,
+    din09_gain_up, din09_gain_dwn, din09_mute_on, din09_mute_off, din09_mute_tgl, _skip_,
+    din10_gain_up, din10_gain_dwn, din10_mute_on, din10_mute_off, din10_mute_tgl, _skip_,
+	_skip_,_skip_,
+
+    /* Analog Audio Inputs 01–02 */
+    ain01_gain_up, ain01_gain_dwn, ain01_mute_on, ain01_mute_off, ain01_mute_tgl, _skip_,
+    ain02_gain_up, ain02_gain_dwn, ain02_mute_on, ain02_mute_off, ain02_mute_tgl, _skip_,
+	_skip_, _skip_,
+
+    /* Dante Audio Outputs 01–02 */
+    dout01_gain_up, dout01_gain_dwn, dout01_mute_on, dout01_mute_off, dout01_mute_tgl, _skip_,
+    dout02_gain_up, dout02_gain_dwn, dout02_mute_on, dout02_mute_off, dout02_mute_tgl, _skip_,
+	_skip_, _skip_,
+
+    /* Analog Audio Outputs 01–02 */
+    aout01_gain_up, aout01_gain_dwn, aout01_mute_on, aout01_mute_off, aout01_mute_tgl, _skip_,
+    aout02_gain_up, aout02_gain_dwn, aout02_mute_on, aout02_mute_off, aout02_mute_tgl, _skip_,
+	_skip_, _skip_, _skip_,	_skip_, _skip_,
+
+    /* Device LED Mute Control */
+    led_mute_on, led_mute_off, led_mute_tgl, _skip_,
+
+	/* Device Hook State */
+	get_hook_state, _skip_,
+
+	recall_preset01, recall_preset02, recall_preset03, recall_preset04, recall_preset05,
+	recall_preset06, recall_preset07, recall_preset08, recall_preset09, recall_preset10,
+	_skip_,
+
+    /* SYSTEM CONTROL INPUTS — REQUIRED FOR BLOCK 4 */
+    din_reset_all, ain_reset_all, dout_reset_all, aout_reset_all,
+	reset_all, led_reset, do_sync;
+
+/* ============================================================================
+   DIGITAL OUTPUTS — MUTE FB
+   ============================================================================ */
+
+DIGITAL_OUTPUT
+	_skip_, _skip_,
+    _skip_, _skip_, _skip_, _skip_, _skip_,din01_mute_fb,
+    _skip_, _skip_, _skip_, _skip_, _skip_,din02_mute_fb,
+    _skip_, _skip_, _skip_, _skip_, _skip_,din03_mute_fb,
+    _skip_, _skip_, _skip_, _skip_, _skip_,din04_mute_fb,
+    _skip_, _skip_, _skip_, _skip_, _skip_,din05_mute_fb,
+    _skip_, _skip_, _skip_, _skip_, _skip_,din06_mute_fb,
+    _skip_, _skip_, _skip_, _skip_, _skip_,din07_mute_fb,
+    _skip_, _skip_, _skip_, _skip_, _skip_,din08_mute_fb,
+    _skip_, _skip_, _skip_, _skip_, _skip_,din09_mute_fb,
+    _skip_, _skip_, _skip_, _skip_, _skip_,din10_mute_fb,
+	_skip_, _skip_,
+
+    _skip_, _skip_, _skip_, _skip_, _skip_,ain01_mute_fb,
+    _skip_, _skip_, _skip_, _skip_, _skip_,ain02_mute_fb,
+	_skip_, _skip_,
+
+    _skip_, _skip_, _skip_, _skip_, _skip_,dout01_mute_fb, 
+    _skip_, _skip_, _skip_, _skip_, _skip_,dout02_mute_fb,
+	_skip_, _skip_,
+
+    _skip_, _skip_, _skip_, _skip_, _skip_,aout01_mute_fb, 
+    _skip_, _skip_, _skip_, _skip_, _skip_,aout02_mute_fb,
+	_skip_, _skip_,	_skip_,	_skip_, _skip_,_skip_, _skip_,
+	_skip_, led_mute_fb, _skip_, hook_state_fb,
+	_skip_,_skip_,
+	
+	// Presets
+	_skip_, _skip_, _skip_,_skip_, _skip_, _skip_,
+	_skip_, _skip_, _skip_,_skip_, _skip_; 
+
+/* ============================================================================
+   ANALOG INPUTS — Gain Set (Crestron - P300)
+   ============================================================================ */
+
+ANALOG_INPUT
+	_skip_, _skip_, _skip_,  
+    din01_gain_set, din02_gain_set, din03_gain_set, din04_gain_set, din05_gain_set,
+    din06_gain_set, din07_gain_set, din08_gain_set, din09_gain_set, din10_gain_set,
+    _skip_,
+    ain01_gain_set, ain02_gain_set,
+    _skip_,
+    dout01_gain_set, dout02_gain_set,
+    _skip_,
+    aout01_gain_set, aout02_gain_set,
+    _skip_, _skip_;
+
+/* ============================================================================
+   ANALOG OUTPUTS — Gain Feedback (P300 ? Crestron)
+   ============================================================================ */
+
+ANALOG_OUTPUT
+	_skip_, _skip_, _skip_, _skip_, _skip_,_skip_, _skip_, _skip_, _skip_,
+    din01_gain_fb, din02_gain_fb, din03_gain_fb, din04_gain_fb, din05_gain_fb,
+    din06_gain_fb, din07_gain_fb, din08_gain_fb, din09_gain_fb, din10_gain_fb,
+    _skip_,
+    ain01_gain_fb, ain02_gain_fb,
+    _skip_,
+    dout01_gain_fb, dout02_gain_fb,
+    _skip_,
+    aout01_gain_fb, aout02_gain_fb,
+    _skip_, _skip_;
+
+/* ============================================================================
+   STRING OUTPUT / INPUT
+   ============================================================================ */
+
+STRING_OUTPUT sTX;
+STRING_INPUT sRX[256];
+
+////////////////////////////////////////////////////////////////////////////////
+// ============================================================================
+// FUNCTIONS — SUPPORT, TX COMMAND BUILDERS, RX PARSER, HELPERS
+// ============================================================================
+////////////////////////////////////////////////////////////////////////////////
+
+// ============================================================================
+// INTERNAL HELPER — Send Assembled Message and Clear Buffers
+// ============================================================================
+
+FUNCTION ProcessTxQueue()
+{
+    // Queue empty?
+    IF (txHead = txTail)
+    {
+        txBusy = 0;
+        RETURN;
+    }
+
+    txBusy = 1;
+
+    // Send next full command
+    sTX = txQueue[txHead];
+
+    // Move to next command in queue
+    txHead = (txHead + 1) % 100;
+
+    // Wait 5ms before sending the next one
+    WAIT(5)
+    {
+        ProcessTxQueue();
+    }
+}
+
+FUNCTION SendMsg(STRING out)
+{
+    INTEGER nextTail;
+
+    nextTail = (txTail + 1) % 100;
+
+    IF (nextTail = txHead)
+    {
+        PRINT("TX QUEUE FULL — DROPPING: %s", out);
+        RETURN;
+    }
+
+    txQueue[txTail] = out;
+    txTail = nextTail;
+
+    IF (!txBusy)
+        ProcessTxQueue();
+}
+
+
+// ============================================================================
+// TX COMMANDS — Send Presets
+// ============================================================================
+
+FUNCTION SendPreset(INTEGER num)
+{
+	STRING localMsg[80];
+	STRING localNum[3];
+
+	localNum = ITOA(num);
+
+	localMsg = "< SET PRESET ";
+	localMsg = localMsg + localNum;
+	localMsg = localMsg + " >"; 	
+
+	sendMsg(localMsg);
+}
+
+// ============================================================================
+// GAIN STEP UP
+// ============================================================================
+
+FUNCTION SendGainStepUp(INTEGER ch)
+{
+    STRING localMsg[80];
+    STRING localChanStr[4];
+
+    IF (ch < 10)
+        localChanStr = "0" + ITOA(ch);
+    ELSE
+        localChanStr = ITOA(ch);
+
+    localMsg = "< SET ";
+    localMsg = localMsg + localChanStr;
+    localMsg = localMsg + " AUDIO_GAIN_HI_RES INC ";
+    localMsg = localMsg + ITOA(STEP_DB);
+    localMsg = localMsg + " >";
+
+    SendMsg(localMsg);
+}
+
+// ============================================================================
+// GAIN STEP DOWN
+// ============================================================================
+FUNCTION SendGainStepDwn(INTEGER ch)
+{
+    STRING localMsg[80];
+    STRING localChanStr[4];
+
+    IF (ch < 10)
+        localChanStr = "0" + ITOA(ch);
+    ELSE
+        localChanStr = ITOA(ch);
+
+    localMsg = "< SET ";
+    localMsg = localMsg + localChanStr;
+    localMsg = localMsg + " AUDIO_GAIN_HI_RES DEC ";
+    localMsg = localMsg + ITOA(STEP_DB);
+    localMsg = localMsg + " >";
+
+    SendMsg(localMsg);
+}
+
+// ============================================================================
+// ABSOLUTE GAIN SET (Crestron Raw ? P300 scale)
+// ============================================================================
+
+FUNCTION SendGainSet(INTEGER ch, INTEGER rawValue)
+{
+    INTEGER p300;
+    STRING localMsg[80];
+    STRING localChanStr[4];
+
+    // Clamp 0–65535
+    IF (rawValue < 0)
+        rawValue = 0;
+    ELSE IF (rawValue > 65535)
+        rawValue = 65535;
+
+    // Convert RAW ? P300 0–1400
+    p300 = (rawValue * 1400) / 65535;
+
+    // Build "01"…"28"
+    IF (ch < 10)
+        localChanStr = "0" + ITOA(ch);
+    ELSE
+        localChanStr = ITOA(ch);
+
+    // Build message
+    localMsg = "< SET ";
+    localMsg = localMsg + localChanStr;
+    localMsg = localMsg + " AUDIO_GAIN_HI_RES ";
+    localMsg = localMsg + ITOA(p300);
+    localMsg = localMsg + " >";
+
+    SendMsg(localMsg);
+}
+
+// ============================================================================
+// Zero Feed Back for ch
+// ============================================================================
+
+FUNCTION ZeroGainFB(INTEGER ch)
+{
+    switch (ch)
+    {
+        case (1):  din01_gain_fb = 0;
+        case (2):  din02_gain_fb = 0;
+        case (3):  din03_gain_fb = 0;
+        case (4):  din04_gain_fb = 0;
+        case (5):  din05_gain_fb = 0;
+        case (6):  din06_gain_fb = 0;
+        case (7):  din07_gain_fb = 0;
+        case (8):  din08_gain_fb = 0;
+        case (9):  din09_gain_fb = 0;
+        case (10): din10_gain_fb = 0;
+
+        case (11): ain01_gain_fb = 0;
+        case (12): ain02_gain_fb = 0;
+
+        case (15): dout01_gain_fb = 0;
+        case (16): dout02_gain_fb = 0;
+
+        case (17): aout01_gain_fb = 0;
+        case (18): aout02_gain_fb = 0;
+    }
+}
+
+// ============================================================================
+// Send Channel Update - Updates volume level for ch
+// ============================================================================
+
+FUNCTION SendChannelUpdate(INTEGER ch)
+{
+    STRING localMsg[80];
+    STRING localChanStr[4];
+
+    IF (ch < 10)
+        localChanStr = "0" + ITOA(ch);
+    ELSE
+        localChanStr = ITOA(ch);
+
+    localMsg = "< GET ";
+    localMsg = localMsg + localChanStr;
+    localMsg = localMsg + " AUDIO_GAIN_HI_RES >";
+
+    SendMsg(localMsg);
+}
+
+// ============================================================================
+// MUTE ON
+// ============================================================================
+
+FUNCTION SendMuteOn(INTEGER ch)
+{
+    STRING localMsg[80];
+    STRING localChanStr[4];
+
+    IF (ch < MIN_CH || ch > MAX_CH)
+        RETURN;
+
+    // UI UX: force meter to zero immediately
+    ZeroGainFB(ch);
+
+    IF (ch < 10)
+        localChanStr = "0" + ITOA(ch);
+    ELSE
+        localChanStr = ITOA(ch);
+
+    localMsg = "< SET ";
+    localMsg = localMsg + localChanStr;
+    localMsg = localMsg + " AUDIO_MUTE ON >";
+
+    SendMsg(localMsg);
+}
+
+// ============================================================================
+// MUTE OFF
+// ============================================================================
+
+FUNCTION SendMuteOff(INTEGER ch)
+{
+    STRING localMsg[80];
+    STRING localChanStr[4];
+
+    IF (ch < 10)
+        localChanStr = "0" + ITOA(ch);
+    ELSE
+        localChanStr = ITOA(ch);
+
+    localMsg = "< SET ";
+    localMsg = localMsg + localChanStr;
+    localMsg = localMsg + " AUDIO_MUTE OFF >";
+
+    SendMsg(localMsg);
+
+    // Authoritative resync on unmute
+    SendChannelUpdate(ch);
+}
+
+// ============================================================================
+// MUTE TOGGLE
+// ============================================================================
+
+FUNCTION SendMuteTgl(INTEGER ch)
+{
+    IF (ch < MIN_CH || ch > MAX_CH)
+        RETURN;
+
+    IF (muted[ch])
+    {
+        SendMuteOff(ch);
+    }
+    ELSE
+    {
+		SendMuteOn(ch);
+		ZeroGainFB(ch);
+    }
+}
+
+// ============================================================================
+// GAIN UP DOWN and SET by user button input.
+// ============================================================================
+
+// ============================================================================
+// User Gain Up button
+// ============================================================================
+
+FUNCTION UserGainUp(INTEGER ch)
+{
+	// Test for a valid ch number
+    IF (ch < MIN_CH || ch > MAX_CH)
+        RETURN;
+
+    IF (muted[ch])
+    {
+        SendMuteOff(ch);
+        muted[ch] = 0;
+    }
+
+    SendGainStepUp(ch);
+}
+
+
+// ============================================================================
+// User Gain Down button
+// ============================================================================
+
+FUNCTION UserGainDwn(INTEGER ch)
+{
+
+	// Test for a valid ch number
+    IF (ch < MIN_CH || ch > MAX_CH)
+        RETURN;
+
+    IF (muted[ch])
+    {
+        SendMuteOff(ch);
+        muted[ch] = 0;
+    }
+
+    SendGainStepDwn(ch);
+}
+
+// ============================================================================
+// User Gain Set Value
+// ============================================================================
+
+FUNCTION UserGainSet(INTEGER ch, INTEGER raw)
+{
+
+	// Test for a valid ch number
+    IF (ch < MIN_CH || ch > MAX_CH)
+        RETURN;
+
+    IF (muted[ch])
+    {
+        SendMuteOff(ch);
+        muted[ch] = 0;
+    }
+
+    SendGainSet(ch, raw);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// ============================================================================
+// RX PARSERS — 3-Series Safe Version (no helper return functions)
+// ============================================================================
+////////////////////////////////////////////////////////////////////////////////
+
+
+// ============================================================================
+// DEVICE SETTINGS PARSER
+// ============================================================================
+
+FUNCTION ParseDeviceSettings(STRING line)
+{
+    INTEGER pos;
+
+    // Only handle REP lines
+    pos = FIND("REP ", line);
+    IF (pos = 0)
+        RETURN;
+
+    IF (FIND("MODEL", line) > 0)
+    {
+        PRINT("P300 MODEL LINE: %s", line);
+        RETURN;
+    }
+
+    IF (FIND("DEVICE_ID", line) > 0)
+    {
+        PRINT("P300 DEVICE_ID LINE: %s", line);
+        RETURN;
+    }
+
+    IF (FIND("SERIAL_NUM", line) > 0)
+    {
+        PRINT("P300 SERIAL_NUM LINE: %s", line);
+        RETURN;
+    }
+
+    IF (FIND("FLASH", line) > 0)
+    {
+        PRINT("P300 FLASH LINE: %s", line);
+        RETURN;
+    }
+
+    IF (FIND("DEVICE_SETTINGS", line) > 0)
+    {
+        PRINT("P300 DEVICE_SETTINGS: %s", line);
+        RETURN;
+    }
+}
+
+
+
+// ============================================================================
+// GAIN FB PARSER — < REP xx AUDIO_GAIN_HI_RES value >
+// ============================================================================
+
+FUNCTION ParseGainFB(STRING line)
+{
+    INTEGER posRep;
+    INTEGER posGain;
+    INTEGER ch;
+    INTEGER p300val;
+    INTEGER raw;
+
+    STRING chStr[4];
+    STRING valStr[8];
+
+    STRING chChar[2];
+    INTEGER digit;
+
+    LONG_INTEGER temp;
+    LONG_INTEGER scaled;
+
+    INTEGER valPos;
+    INTEGER start;
+    INTEGER stop;
+
+    // -------------------------------------------------------------
+    // Check for gain indicator
+    // -------------------------------------------------------------
+    posGain = FIND("AUDIO_GAIN_HI_RES", line);
+    IF (posGain = 0)
+        RETURN;
+
+    // Must contain REP
+    posRep = FIND("REP ", line);
+    IF (posRep = 0)
+        RETURN;
+
+    // -------------------------------------------------------------
+    // Extract channel number
+    // -------------------------------------------------------------
+    chStr = MID(line, posRep + 4, 2);
+    ch    = ATOI(chStr);
+
+    // -------------------------------------------------------------
+    // Extract numeric gain value AFTER "AUDIO_GAIN_HI_RES "
+    // -------------------------------------------------------------
+    valPos = FIND("AUDIO_GAIN_HI_RES ", line);
+    IF (valPos = 0)
+        RETURN;
+
+    start = valPos + LEN("AUDIO_GAIN_HI_RES ");
+    stop  = start;
+
+    WHILE (stop <= LEN(line))
+    {
+        chChar = MID(line, stop, 1);
+        digit  = ATOI(chChar);
+
+        IF ((digit < 0) | (digit > 9))
+            BREAK;
+
+        stop = stop + 1;
+    }
+
+    valStr = MID(line, start, stop - start);
+    p300val = ATOI(valStr);
+
+    // DEBUG OUTPUT
+    //PRINT("GAIN_DEBUG: ch=%d valStr=%s p300val=%d", ch, valStr, p300val);
+
+    // -------------------------------------------------------------
+    // Clamp 0–1400
+    // -------------------------------------------------------------
+    IF (p300val < 0)
+        p300val = 0;
+
+    IF (p300val > 1400)
+        p300val = 1400;
+
+    // -------------------------------------------------------------
+    // SCALE to 0–65535 (safe LONG_INTEGER math)
+    // -------------------------------------------------------------
+    temp = p300val;
+    temp = temp * 65535;
+    scaled = temp / 1400;
+
+    IF (scaled < 0)
+        scaled = 0;
+
+    IF (scaled > 65535)
+        scaled = 65535;
+
+    raw = scaled;
+
+    // -------------------------------------------------------------
+    // Route feedback to correct channel output
+    // -------------------------------------------------------------
+    IF (ch = 1)  { din01_gain_fb = raw; RETURN; }
+    IF (ch = 2)  { din02_gain_fb = raw; RETURN; }
+    IF (ch = 3)  { din03_gain_fb = raw; RETURN; }
+    IF (ch = 4)  { din04_gain_fb = raw; RETURN; }
+    IF (ch = 5)  { din05_gain_fb = raw; RETURN; }
+    IF (ch = 6)  { din06_gain_fb = raw; RETURN; }
+    IF (ch = 7)  { din07_gain_fb = raw; RETURN; }
+    IF (ch = 8)  { din08_gain_fb = raw; RETURN; }
+    IF (ch = 9)  { din09_gain_fb = raw; RETURN; }
+    IF (ch = 10) { din10_gain_fb = raw; RETURN; }
+
+    IF (ch = 11) { ain01_gain_fb = raw; RETURN; }
+    IF (ch = 12) { ain02_gain_fb = raw; RETURN; }
+
+    IF (ch = 15) { dout01_gain_fb = raw; RETURN; }
+    IF (ch = 16) { dout02_gain_fb = raw; RETURN; }
+
+    IF (ch = 17) { aout01_gain_fb = raw; RETURN; }
+    IF (ch = 18) { aout02_gain_fb = raw; RETURN; }
+
+    PRINT("P300 GainFB Unknown CH=%d RAW=%d", ch, raw);
+}
+
+// ============================================================================
+// MUTE FB PARSER — < REP xx AUDIO_MUTE ON >
+// ============================================================================
+
+FUNCTION ParseMuteFB(STRING line)
+{
+    INTEGER posRep;
+    INTEGER ch;
+    INTEGER isOn;
+    STRING chStr[4];
+
+    // Must contain AUDIO_MUTE
+    IF (FIND("AUDIO_MUTE", line) = 0)
+        RETURN;
+
+    // Must contain "REP xx"
+    posRep = FIND("REP ", line);
+    IF (posRep = 0)
+        RETURN;
+
+    // Extract channel number
+    chStr = MID(line, posRep + 4, 2);
+    ch    = ATOI(chStr);
+
+	/* validate channel */
+	IF (ch < MIN_CH || ch > MAX_CH)
+    	RETURN;
+
+    // Determine ON / OFF
+    IF (FIND(" AUDIO_MUTE ON ", line) > 0)
+        isOn = 1;
+    ELSE IF (FIND(" AUDIO_MUTE OFF ", line) > 0)
+        isOn = 0;
+    ELSE
+        RETURN;
+
+    // -----------------------------
+    // Update authoritative state
+    // -----------------------------
+    muted[ch] = isOn;
+
+    // -----------------------------
+    // Route feedback output
+    // -----------------------------
+    switch (ch)
+    {
+        case (1):  din01_mute_fb = isOn;
+        case (2):  din02_mute_fb = isOn;
+        case (3):  din03_mute_fb = isOn;
+        case (4):  din04_mute_fb = isOn;
+        case (5):  din05_mute_fb = isOn;
+        case (6):  din06_mute_fb = isOn;
+        case (7):  din07_mute_fb = isOn;
+        case (8):  din08_mute_fb = isOn;
+        case (9):  din09_mute_fb = isOn;
+        case (10): din10_mute_fb = isOn;
+
+        case (11): ain01_mute_fb = isOn;
+        case (12): ain02_mute_fb = isOn;
+
+        case (15): dout01_mute_fb = isOn;
+        case (16): dout02_mute_fb = isOn;
+
+        case (17): aout01_mute_fb = isOn;
+        case (18): aout02_mute_fb = isOn;
+
+        default:
+            PRINT("P300 MuteFB Unknown CH=%d State=%d", ch, isOn);
+    }
+}
+
+// ============================================================================
+// LED MUTE FB PARSER
+// ============================================================================
+
+FUNCTION ParseLedMuteFB(STRING line)
+{
+    // DEVICE_AUDIO_MUTE feedback
+    IF (FIND("DEVICE_AUDIO_MUTE", line) = 0)
+        RETURN;
+
+    IF (FIND("ON", line) > 0)
+        led_mute_fb = 1;
+    ELSE
+        led_mute_fb = 0;
+}
+
+
+// ============================================================================
+// HOOK STATUS PARSER
+// ============================================================================
+
+FUNCTION ParseHookStatusFB(STRING line)
+{
+    // Only care about ONHOOK_STATE feedback
+    IF (FIND("REP ONHOOK_STATE", line) = 0)
+        RETURN;
+
+    IF (FIND("OFFHOOK", line) > 0)
+        hook_state_fb = 0;
+    ELSE IF (FIND("ONHOOK", line) > 0)
+        hook_state_fb = 1;
+    ELSE
+    {
+        PRINT("INFO: From P300:  HOOK_STATE: %s\r\n", line);
+        RETURN;
+    }
+}
+
+// ============================================================================
+// UNIFIED RX PARSER
+// ============================================================================
+
+FUNCTION ProcessRx(STRING line)
+{
+    ParseGainFB(line);
+    ParseMuteFB(line);
+    ParseLedMuteFB(line);
+    ParseDeviceSettings(line);
+	ParseHookStatusFB(line);
+
+    // Dump anything we don't explicitly handle
+    IF ( (FIND("AUDIO_GAIN_HI_RES", line) = 0) &
+         (FIND("AUDIO_MUTE",        line) = 0) &
+         (FIND("DEVICE_AUDIO_MUTE", line) = 0) &
+         (FIND("DEVICE_SETTINGS",   line) = 0) &
+         (FIND("DEVICE_ID",         line) = 0) &
+         (FIND("SERIAL_NUM",        line) = 0) &
+         (FIND("MODEL",             line) = 0) &
+         (FIND("FLASH",             line) = 0) )
+    {
+        PRINT("INFO: From P300: Ignored MSG: %s\r\n", line);
+    }
+}
+
+// ============================================================================
+// CHANGE HANDLER — sRX
+// ============================================================================
+
+CHANGE sRX
+{
+    ProcessRx(sRX);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// END BLOCK 2
+////////////////////////////////////////////////////////////////////////////////
+
+/* ============================================================================
+   BLOCK 3 — CRESTRON DIGITAL PUSH & ANALOG CHANGE MAPPINGS
+   ALL CHANNEL TYPES, ALL FUNCTIONS WIRED
+   ============================================================================ */
+
+/* ============================================================================
+   DIGITAL AUDIO INPUTS (Dante 01–10)
+   ============================================================================ */
+
+PUSH din01_gain_up   { UserGainUp(1); }
+PUSH din01_gain_dwn  { UserGainDwn(1); }
+PUSH din01_mute_on   { SendMuteOn(1); }
+PUSH din01_mute_off  { SendMuteOff(1); }
+PUSH din01_mute_tgl  { SendMuteTgl(1); }
+
+PUSH din02_gain_up   { UserGainUp(2); }
+PUSH din02_gain_dwn  { UserGainDwn(2); }
+PUSH din02_mute_on   { SendMuteOn(2); }
+PUSH din02_mute_off  { SendMuteOff(2); }
+PUSH din02_mute_tgl  { SendMuteTgl(2); }
+
+PUSH din03_gain_up   { UserGainUp(3); }
+PUSH din03_gain_dwn  { UserGainDwn(3); }
+PUSH din03_mute_on   { SendMuteOn(3); }
+PUSH din03_mute_off  { SendMuteOff(3); }
+PUSH din03_mute_tgl  { SendMuteTgl(3); }
+
+PUSH din04_gain_up   { UserGainUp(4); }
+PUSH din04_gain_dwn  { UserGainDwn(4); }
+PUSH din04_mute_on   { SendMuteOn(4); }
+PUSH din04_mute_off  { SendMuteOff(4); }
+PUSH din04_mute_tgl  { SendMuteTgl(4); }
+
+PUSH din05_gain_up   { UserGainUp(5); }
+PUSH din05_gain_dwn  { UserGainDwn(5); }
+PUSH din05_mute_on   { SendMuteOn(5); }
+PUSH din05_mute_off  { SendMuteOff(5); }
+PUSH din05_mute_tgl  { SendMuteTgl(5); }
+
+PUSH din06_gain_up   { UserGainUp(6); }
+PUSH din06_gain_dwn  { UserGainDwn(6); }
+PUSH din06_mute_on   { SendMuteOn(6); }
+PUSH din06_mute_off  { SendMuteOff(6); }
+PUSH din06_mute_tgl  { SendMuteTgl(6); }
+
+PUSH din07_gain_up   { UserGainUp(7); }
+PUSH din07_gain_dwn  { UserGainDwn(7); }
+PUSH din07_mute_on   { SendMuteOn(7); }
+PUSH din07_mute_off  { SendMuteOff(7); }
+PUSH din07_mute_tgl  { SendMuteTgl(7); }
+
+PUSH din08_gain_up   { UserGainUp(8); }
+PUSH din08_gain_dwn  { UserGainDwn(8); }
+PUSH din08_mute_on   { SendMuteOn(8); }
+PUSH din08_mute_off  { SendMuteOff(8); }
+PUSH din08_mute_tgl  { SendMuteTgl(8); }
+
+PUSH din09_gain_up   { UserGainUp(9); }
+PUSH din09_gain_dwn  { UserGainDwn(9); }
+PUSH din09_mute_on   { SendMuteOn(9); }
+PUSH din09_mute_off  { SendMuteOff(9); }
+PUSH din09_mute_tgl  { SendMuteTgl(9); }
+
+PUSH din10_gain_up   { UserGainUp(10); }
+PUSH din10_gain_dwn  { UserGainDwn(10); }
+PUSH din10_mute_on   { SendMuteOn(10); }
+PUSH din10_mute_off  { SendMuteOff(10); }
+PUSH din10_mute_tgl  { SendMuteTgl(10); }
+
+/* ============================================================================
+   ANALOG AUDIO INPUTS (AIN 01–02)
+   ============================================================================ */
+
+PUSH ain01_gain_up   { UserGainUp(11); }
+PUSH ain01_gain_dwn  { UserGainDwn(11); }
+PUSH ain01_mute_on   { SendMuteOn(11); }
+PUSH ain01_mute_off  { SendMuteOff(11); }
+PUSH ain01_mute_tgl  { SendMuteTgl(11); }
+
+PUSH ain02_gain_up   { UserGainUp(12); }
+PUSH ain02_gain_dwn  { UserGainDwn(12); }
+PUSH ain02_mute_on   { SendMuteOn(12); }
+PUSH ain02_mute_off  { SendMuteOff(12); }
+PUSH ain02_mute_tgl  { SendMuteTgl(12); }
+
+
+/* ============================================================================
+   DANTE OUTPUTS (DOUT 01–02)
+   ============================================================================ */
+
+PUSH dout01_gain_up  { UserGainUp(15); }
+PUSH dout01_gain_dwn { UserGainDwn(15); }
+PUSH dout01_mute_on  { SendMuteOn(15); }
+PUSH dout01_mute_off { SendMuteOff(15); }
+PUSH dout01_mute_tgl { SendMuteTgl(15); }
+
+PUSH dout02_gain_up  { UserGainUp(16); }
+PUSH dout02_gain_dwn { UserGainDwn(16); }
+PUSH dout02_mute_on  { SendMuteOn(16); }
+PUSH dout02_mute_off { SendMuteOff(16); }
+PUSH dout02_mute_tgl { SendMuteTgl(16); }
+
+
+/* ============================================================================
+   ANALOG OUTPUTS (AOUT 01–02)
+   ============================================================================ */
+
+PUSH aout01_gain_up  { UserGainUp(17); }
+PUSH aout01_gain_dwn { UserGainDwn(17); }
+PUSH aout01_mute_on  { SendMuteOn(17); }
+PUSH aout01_mute_off { SendMuteOff(17); }
+PUSH aout01_mute_tgl { SendMuteTgl(17); }
+
+PUSH aout02_gain_up  { UserGainUp(18); }
+PUSH aout02_gain_dwn { UserGainDwn(18); }
+PUSH aout02_mute_on  { SendMuteOn(18); }
+PUSH aout02_mute_off { SendMuteOff(18); }
+PUSH aout02_mute_tgl { SendMuteTgl(18); }
+
+/* ============================================================================
+   PRESET RECALL
+   ============================================================================ */
+
+PUSH recall_preset01    { SendPreset(01); }
+PUSH recall_preset02    { SendPreset(02); }
+PUSH recall_preset03    { SendPreset(03); }
+PUSH recall_preset04    { SendPreset(04); }
+PUSH recall_preset05    { SendPreset(05); }
+PUSH recall_preset06    { SendPreset(06); }
+PUSH recall_preset07    { SendPreset(07); }
+PUSH recall_preset08    { SendPreset(08); }
+PUSH recall_preset09    { SendPreset(09); }
+PUSH recall_preset10    { SendPreset(10); }
+
+/* ============================================================================
+   DEVICE HOOK STATE (ON / OFF HOOK QUERY)
+   ============================================================================ */
+
+PUSH get_hook_state      { SendMsg("< GET ONHOOK_STATE >"); }
+
+/* ============================================================================
+   DEVICE LED MUTE CONTROL (GLOBAL)
+   ============================================================================ */
+
+PUSH led_mute_on
+{
+    STRING localMsg[60];
+
+    localMsg = "< SET DEVICE_AUDIO_MUTE ON >";
+    SendMsg(localMsg);
+}
+
+PUSH led_mute_off
+{
+    STRING localMsg[60];
+
+    localMsg = "< SET DEVICE_AUDIO_MUTE OFF >";
+    SendMsg(localMsg);
+}
+
+PUSH led_mute_tgl
+{
+    STRING localMsg[60];
+
+    localMsg = "< SET DEVICE_AUDIO_MUTE TOGGLE >";
+    SendMsg(localMsg);
+}
+
+/* ============================================================================
+   ANALOG CHANGE — ABSOLUTE GAIN SET FOR ALL CHANNEL TYPES
+   ============================================================================ */
+
+CHANGE din01_gain_set { UserGainSet(1,  din01_gain_set); }
+CHANGE din02_gain_set { UserGainSet(2,  din02_gain_set); }
+CHANGE din03_gain_set { UserGainSet(3,  din03_gain_set); }
+CHANGE din04_gain_set { UserGainSet(4,  din04_gain_set); }
+CHANGE din05_gain_set { UserGainSet(5,  din05_gain_set); }
+CHANGE din06_gain_set { UserGainSet(6,  din06_gain_set); }
+CHANGE din07_gain_set { UserGainSet(7,  din07_gain_set); }
+CHANGE din08_gain_set { UserGainSet(8,  din08_gain_set); }
+CHANGE din09_gain_set { UserGainSet(9,  din09_gain_set); }
+CHANGE din10_gain_set { UserGainSet(10, din10_gain_set); }
+
+CHANGE ain01_gain_set { UserGainSet(11, ain01_gain_set); }
+CHANGE ain02_gain_set { UserGainSet(12, ain02_gain_set); }
+
+CHANGE dout01_gain_set { UserGainSet(15, dout01_gain_set); }
+CHANGE dout02_gain_set { UserGainSet(16, dout02_gain_set); }
+
+CHANGE aout01_gain_set { UserGainSet(17, aout01_gain_set); }
+CHANGE aout02_gain_set { UserGainSet(18, aout02_gain_set); }
+
+
+/* ============================================================================
+   BLOCK 4 — RESET ALL, SYNC, STARTUP QUERIES
+   ============================================================================ */
+
+
+/* ============================================================================
+   RESET — DANTE INPUTS (01–10)
+   ============================================================================ */
+
+PUSH din_reset_all
+{
+    INTEGER ch;
+    FOR (ch = 1 TO 10)
+    {
+        SendGainSet(ch, DEFAULT_GAIN_NORM);
+        SendMuteOff(ch);
+    }
+}
+
+
+/* ============================================================================
+   RESET — ANALOG INPUTS (11–12)
+   ============================================================================ */
+
+PUSH ain_reset_all
+{
+    INTEGER ch;
+    FOR (ch = 11 TO 12)
+    {
+        SendGainSet(ch, DEFAULT_GAIN_NORM);
+        SendMuteOff(ch);
+    }
+}
+
+
+/* ============================================================================
+   RESET — DANTE OUTPUTS (15–16)
+   ============================================================================ */
+
+PUSH dout_reset_all
+{
+    INTEGER ch;
+    FOR (ch = 15 TO 16)
+    {
+        SendGainSet(ch, DEFAULT_GAIN_NORM);
+        SendMuteOff(ch);
+    }
+}
+
+
+/* ============================================================================
+   RESET — ANALOG OUTPUTS (17–18)
+   ============================================================================ */
+
+PUSH aout_reset_all
+{
+    INTEGER ch;
+    FOR (ch = 17 TO 18)
+    {
+        SendGainSet(ch, DEFAULT_GAIN_NORM);
+        SendMuteOff(ch);
+    }
+}
+
+/* ============================================================================
+   RESET — DEVICE AUDIO MUTE (LED MUTE)
+   ============================================================================ */
+
+PUSH led_reset
+{
+    STRING localMsg[60];
+
+    localMsg = "< SET DEVICE_AUDIO_MUTE OFF >";
+    SendMsg(localMsg);
+}
+
+/* ============================================================================
+   FULL SYSTEM RESET (ALL CHANNELS, ALL TYPES)
+   ============================================================================ */
+
+PUSH reset_all
+{
+    INTEGER ch;
+    STRING localMsg[60];
+	//PRINT("DEBUG: RESET_ALL FIRED");
+
+    // ----------------------------------------
+    // 1–10 Dante Inputs
+    // ----------------------------------------
+    FOR (ch = 1 TO 10)
+    {
+        SendGainSet(ch, DEFAULT_GAIN_NORM);
+        SendMuteOff(ch);
+    }
+
+    // ----------------------------------------
+    // 11–12 Analog Inputs
+    // ----------------------------------------
+    FOR (ch = 11 TO 12)
+    {
+        SendGainSet(ch, DEFAULT_GAIN_NORM);
+        SendMuteOff(ch);
+    }
+
+    // ----------------------------------------
+    // 15–16 Dante Outputs
+    // ----------------------------------------
+    FOR (ch = 15 TO 16)
+    {
+        SendGainSet(ch, DEFAULT_GAIN_NORM);
+        SendMuteOff(ch);
+    }
+
+    // ----------------------------------------
+    // 17–18 Analog Outputs
+    // ----------------------------------------
+    FOR (ch = 17 TO 18)
+    {
+        SendGainSet(ch, DEFAULT_GAIN_NORM);
+        SendMuteOff(ch);
+    }
+
+    // ----------------------------------------
+    // Device-level mute reset
+    // ----------------------------------------
+    localMsg = "< SET DEVICE_AUDIO_MUTE OFF >";
+    SendMsg(localMsg);
+    
+	// ----------------------------------------
+    // Get Onhook State
+    // ----------------------------------------
+	localMsg = "< GET ONHOOK_STATE >";
+	SendMsg(localMsg);
+}
+
+/* ============================================================================
+   STARTUP — SYNC REQUEST
+   ============================================================================ */
+
+PUSH do_sync
+{
+    STRING localMsg[60];
+
+    // Request ALL gain + mute + channel-level settings
+    localMsg = "< GET 00 ALL >";
+    SendMsg(localMsg);
+
+	// ----------------------------------------
+    // Get Onhook State
+    // ----------------------------------------
+	localMsg = "< GET ONHOOK_STATE >";
+	SendMsg(localMsg);
+
+    // Request device-level settings (LED mute, meter modes, etc.)
+    localMsg = "< GET DEVICE_SETTINGS >";
+    SendMsg(localMsg);
+}
+
+/* ============================================================================
+   MODULE STARTUP — AUTO QUERY
+   ============================================================================ */
+
+FUNCTION MAIN()
+{
+    INTEGER i;
+
+    MIN_CH = 1;
+    MAX_CH = 18;
+
+    FOR (i = MIN_CH TO MAX_CH)
+        muted[i] = 0;
+
+    SendMsg("< GET DEVICE_ID >");
+    SendMsg("< GET IP_ADDR_NET_AUDIO_PRIMARY >");
+
+}
+
